@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動河內塔遊戲 (修正版)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .status {
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            color: #555;
+        }
+
+        .game-container {
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            width: 600px;
+            height: 250px;
+            background-color: #fff;
+            border-bottom: 15px solid #8B4513; 
+            border-radius: 4px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .tower-container {
+            display: flex;
+            /* 關鍵修正：改用 column 反轉，讓陣列最後一個元素（頂端盤子）顯示在最上面 */
+            flex-direction: column-reverse;
+            align-items: center;
+            width: 150px;
+            height: 100%;
+            position: relative;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: background-color 0.2s;
+        }
+
+        .tower-container:hover {
+            background-color: rgba(0, 0, 0, 0.03);
+        }
+
+        .tower-container.selected {
+            background-color: rgba(74, 144, 226, 0.15);
+        }
+
+        .tower-pole {
+            position: absolute;
+            bottom: 0;
+            width: 12px;
+            height: 220px;
+            background-color: #D2B48C;
+            border-radius: 6px 6px 0 0;
+            z-index: 1;
+        }
+
+        .disk {
+            height: 24px;
+            border-radius: 12px;
+            z-index: 2;
+            margin-bottom: 2px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .controls {
+            margin-top: 30px;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            background-color: #4A90E2;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #357ABD;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>河內塔挑戰</h1>
+    <div class="status" id="status-panel">步數: 0</div>
+
+    <div class="game-container">
+        <div class="tower-container" id="tower-0" onclick="selectTower(0)">
+            <div class="tower-pole"></div>
+        </div>
+        <div class="tower-container" id="tower-1" onclick="selectTower(1)">
+            <div class="tower-pole"></div>
+        </div>
+        <div class="tower-container" id="tower-2" onclick="selectTower(2)">
+            <div class="tower-pole"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="resetGame()">重新開始</button>
+    </div>
+
+    <script>
+        const totalDisks = 4; 
+        let towers = [[], [], []];
+        let moves = 0;
+        let selectedTowerIndex = null;
+
+        // 數字代表大小：0是最小，3是最大
+        const diskStyles = {
+            0: { width: '60px', color: '#0074D9' },  // 最小（藍）
+            1: { width: '90px', color: '#2ECC40' },  // 中小（綠）
+            2: { width: '120px', color: '#FF851B' }, // 中大（橘）
+            3: { width: '150px', color: '#FF4136' }  // 最大（紅）
+        };
+
+        function initGame() {
+            towers = [[], [], []];
+            moves = 0;
+            selectedTowerIndex = null;
+            updateStatus();
+
+            for (let i = 0; i < 3; i++) {
+                const towerDiv = document.getElementById(`tower-${i}`);
+                const pole = towerDiv.querySelector('.tower-pole');
+                towerDiv.innerHTML = '';
+                towerDiv.appendChild(pole);
+                towerDiv.classList.remove('selected');
+            }
+
+            // 正確初始化：大盤子在陣列前端（底下），小盤子在陣列後端（頂端）
+            // 陣列內容會是 [3, 2, 1, 0]，此時 pop() 就會正確抓到最上面的 0 (小盤子)
+            for (let i = totalDisks - 1; i >= 0; i--) {
+                towers[0].push(i);
+                createDiskDOM(0, i);
+            }
+        }
+
+        function createDiskDOM(towerIndex, diskSize) {
+            const towerDiv = document.getElementById(`tower-${towerIndex}`);
+            const disk = document.createElement('div');
+            disk.className = 'disk';
+            disk.id = `disk-${diskSize}`;
+            disk.style.width = diskStyles[diskSize].width;
+            disk.style.backgroundColor = diskStyles[diskSize].color;
+            towerDiv.appendChild(disk);
+        }
+
+        function selectTower(index) {
+            const towerDiv = document.getElementById(`tower-${index}`);
+
+            if (selectedTowerIndex === null) {
+                if (towers[index].length === 0) return; 
+                selectedTowerIndex = index;
+                towerDiv.classList.add('selected');
+            } else {
+                const fromIndex = selectedTowerIndex;
+                const toIndex = index;
+                
+                document.getElementById(`tower-${fromIndex}`).classList.remove('selected');
+                selectedTowerIndex = null;
+
+                if (fromIndex === toIndex) return;
+
+                if (isValidMove(fromIndex, toIndex)) {
+                    moveDisk(fromIndex, toIndex);
+                } else {
+                    alert('不符合規則！大盤子不能疊在小盤子上面。');
+                }
+            }
+        }
+
+        function isValidMove(from, to) {
+            if (towers[from].length === 0) return false;
+            if (towers[to].length === 0) return true;
+            
+            // 抓取兩個柱子最末端（最上面）的圓盤進行比較
+            const movingDisk = towers[from][towers[from].length - 1];
+            const targetTopDisk = towers[to][towers[to].length - 1];
+            
+            // 數字越小盤子越小，所以移動的盤子數字必須小於目標柱子頂端的盤子數字
+            return movingDisk < targetTopDisk; 
+        }
+
+        function moveDisk(from, to) {
+            const diskSize = towers[from].pop();
+            towers[to].push(diskSize);
+            
+            const diskDOM = document.getElementById(`disk-${diskSize}`);
+            const toTowerDOM = document.getElementById(`tower-${to}`);
+            
+            // 透過 appendChild 移到新柱子，配合 flex-direction: column-reverse 畫面就會正確
+            toTowerDOM.appendChild(diskDOM);
+
+            moves++;
+            updateStatus();
+
+            if (towers[2].length === totalDisks) {
+                setTimeout(() => {
+                    alert(`恭喜通關！你總共花了 ${moves} 步。完美過關是 15 步喔！`);
+                }, 100);
+            }
+        }
+
+        function updateStatus() {
+            document.getElementById('status-panel').innerText = `步數: ${moves}`;
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
